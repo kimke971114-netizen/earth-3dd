@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <title>지구 내부 구조 3D - iOS 통합 버전</title>
+    <title>지구 내부 구조 3D - 사파리 호환 버전</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #000; }
         #menu {
@@ -15,6 +15,7 @@
             color: white; border: 2px solid rgba(255,255,255,0.3);
             background: rgba(0,0,0,0.6); cursor: pointer;
             border-radius: 8px; transition: all 0.3s; text-align: left;
+            -webkit-tap-highlight-color: transparent;
         }
         button:hover { background: rgba(255,255,255,0.2); border-color: white; }
         button.active { background: #fff; color: #000; transform: translateX(10px); }
@@ -31,10 +32,10 @@
         <button onclick="toggleLayer('외핵', this)">외핵 (Outer Core)</button>
         <button onclick="toggleLayer('내핵', this)">내핵 (Inner Core)</button>
     </div>
-    <div id="info">이제 각 층이 한 덩어리로 드래그됩니다. (iOS 대응 완료)</div>
+    <div id="info">화면을 드래그하여 지구 내부를 확인하세요.</div>
     
     <script type="module">
-        // iOS Safari 호환을 위해 import 경로를 직접 지정합니다.
+        // 사파리 호환을 위해 'importmap' 대신 직접 경로를 지정합니다.
         import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
         import { OrbitControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js';
         import { DragControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/DragControls.js';
@@ -45,7 +46,7 @@
 
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(window.devicePixelRatio); // 아이패드 고해상도 대응
+        renderer.setPixelRatio(window.devicePixelRatio); // 고해상도 대응
         document.body.appendChild(renderer.domElement);
 
         const orbit = new OrbitControls(camera, renderer.domElement);
@@ -107,7 +108,7 @@
         });
 
         const dragControls = new DragControls(layerGroups, camera, renderer.domElement);
-        dragControls.transformGroup = true; 
+        dragControls.transformGroup = true;
 
         dragControls.addEventListener('dragstart', (event) => {
             if (!event.object.userData.isExploded) {
@@ -115,12 +116,6 @@
             } else {
                 orbit.enabled = false;
                 event.object.userData.isDragging = true;
-            }
-        });
-
-        dragControls.addEventListener('drag', (event) => {
-            if (!event.object.userData.isExploded) {
-                event.object.position.set(0, 0, 0);
             }
         });
 
