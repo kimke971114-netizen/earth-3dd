@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>지구 내부 구조 3D - iOS 통합 버전</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; }
+        #menu {
+            position: absolute; top: 20px; left: 20px;
+            display: flex; flex-direction: column; gap: 10px;
+            z-index: 100;
+        }
+        button {
+            padding: 10px 20px; font-size: 16px; font-weight: bold;
+            color: white; border: 2px solid rgba(255,255,255,0.3);
+            background: rgba(0,0,0,0.6); cursor: pointer;
+            border-radius: 8px; transition: all 0.3s; text-align: left;
+        }
+        button:hover { background: rgba(255,255,255,0.2); border-color: white; }
+        button.active { background: #fff; color: #000; transform: translateX(10px); }
+        #info {
+            position: absolute; bottom: 20px; width: 100%; text-align: center;
+            font-family: sans-serif; color: white; pointer-events: none; opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+    <div id="menu">
+        <button onclick="toggleLayer('지각', this)">지각 (Crust)</button>
+        <button onclick="toggleLayer('맨틀', this)">맨틀 (Mantle)</button>
+        <button onclick="toggleLayer('외핵', this)">외핵 (Outer Core)</button>
+        <button onclick="toggleLayer('내핵', this)">내핵 (Inner Core)</button>
+    </div>
+    <div id="info">이제 각 층이 한 덩어리로 드래그됩니다. (iOS 대응 완료)</div>
+    
+    <script type="module">
+        // iOS Safari 호환을 위해 import 경로를 직접 지정합니다.
+        import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+        import { OrbitControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+        import { DragControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/DragControls.js';
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(15, 15, 15);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio); // 아이패드 고해상도 대응
+        document.body.appendChild(renderer.domElement);
+
+        const orbit = new OrbitControls(camera, renderer.domElement);
+        orbit.enableDamping = true;
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+        const sunLight = new THREE.DirectionalLight(0xffffff, 1.0);
+        sunLight.position.set(10, 15, 10);
+        scene.add(sunLight);
+
+        const layersData = [
+            { r: 4.0, innerR: 3.8, color: 0x4A90E2, name: "지각", offset: 6 },
+            { r: 3.8, innerR: 2.2, color: 0xFF4500, name: "맨틀", offset: 4 },
+            { r: 2.2, innerR: 1.0, color: 0xFFA500, name: "외핵", offset: 2 },
+            { r: 1.0, innerR: 0.0, color: 0xFFFFCC, name: "내핵", offset: 0.5 }
+        ];
+
+        const layerGroups = [];
+        const layerGroupsMap = {};
+
+        layersData.forEach(data => {
+            const group = new THREE.Group();
+            group.userData = { 
+                name: data.name, 
+                isExploded: false,
+                isDragging: false,
+                originalPos: new THREE.Vector3(0, 0, 0),
+                targetPos: new THREE.Vector3(data.offset, data.offset, data.offset)
+            };
+
+            const mat = new THREE.MeshStandardMaterial({ color: data.color });
+            const innerMat = new THREE.MeshStandardMaterial({ color: data.color, side: THREE.BackSide });
+
+            group.add(new THREE.Mesh(new THREE.SphereGeometry(data.r, 64, 32, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat));
+            group.add(new THREE.Mesh(new THREE.SphereGeometry(data.r, 64, 32, Math.PI / 2, Math.PI * 1.5, 0, Math.PI / 2), mat));
+
+            if (data.innerR > 0) {
+                group.add(new THREE.Mesh(new THREE.SphereGeometry(data.innerR, 64, 32, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), innerMat));
+                group.add(new THREE.Mesh(new THREE.SphereGeometry(data.innerR, 64, 32, Math.PI / 2, Math.PI * 1.5, 0, Math.PI / 2), innerMat));
+            }
+
+            const sectionMat = new THREE.MeshStandardMaterial({ color: data.color, side: THREE.DoubleSide });
+            const horiz = new THREE.Mesh(new THREE.RingGeometry(data.innerR, data.r, 64, 1, Math.PI / 2, Math.PI / 2), sectionMat.clone());
+            horiz.rotation.x = Math.PI / 2;
+            group.add(horiz);
+
+            const vert1 = new THREE.Mesh(new THREE.RingGeometry(data.innerR, data.r, 64, 1, Math.PI / 2, Math.PI / 2), sectionMat.clone());
+            vert1.rotation.y = Math.PI / 2;
+            vert1.material.color.multiplyScalar(1.2);
+            group.add(vert1);
+
+            const vert2 = new THREE.Mesh(new THREE.RingGeometry(data.innerR, data.r, 64, 1, Math.PI / 2, Math.PI / 2), sectionMat.clone());
+            vert2.material.color.multiplyScalar(0.7);
+            group.add(vert2);
+
+            scene.add(group);
+            layerGroups.push(group);
+            layerGroupsMap[data.name] = group;
+        });
+
+        const dragControls = new DragControls(layerGroups, camera, renderer.domElement);
+        dragControls.transformGroup = true; 
+
+        dragControls.addEventListener('dragstart', (event) => {
+            if (!event.object.userData.isExploded) {
+                event.object.position.set(0, 0, 0);
+            } else {
+                orbit.enabled = false;
+                event.object.userData.isDragging = true;
+            }
+        });
+
+        dragControls.addEventListener('drag', (event) => {
+            if (!event.object.userData.isExploded) {
+                event.object.position.set(0, 0, 0);
+            }
+        });
+
+        dragControls.addEventListener('dragend', (event) => {
+            orbit.enabled = true;
+            event.object.userData.isDragging = false;
+            if (event.object.userData.isExploded) {
+                event.object.userData.targetPos.copy(event.object.position);
+            }
+        });
+
+        window.toggleLayer = function(name, btn) {
+            const group = layerGroupsMap[name];
+            group.userData.isExploded = !group.userData.isExploded;
+            btn.classList.toggle('active');
+            
+            if (!group.userData.isExploded) {
+                const d = layersData.find(ld => ld.name === name);
+                group.userData.targetPos.set(d.offset, d.offset, d.offset);
+            }
+        };
+
+        function animate() {
+            requestAnimationFrame(animate);
+            layerGroups.forEach(group => {
+                if (!group.userData.isDragging) {
+                    const target = group.userData.isExploded ? group.userData.targetPos : group.userData.originalPos;
+                    group.position.lerp(target, 0.1); 
+                }
+            });
+            orbit.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
